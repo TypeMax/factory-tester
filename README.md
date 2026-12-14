@@ -10,16 +10,19 @@ Production-line test for every QwertyMax K1 and QwertzMax K1 keyboard.
 4. When every key is green the screen says **PASS**. Check that all 7 lights on the keyboard are on. If one is off, click **A light is off**.
 5. Unplug the keyboard. The result is saved, and the screen is ready for the next one.
 
-A key turns **red**, and the screen says **FAIL**, if:
+A key turns **orange** when the tester is not sure: two keys came down at exactly the same moment, a key re-fired very fast once, or a key showed up together with a ghost.
+Press each orange key again, **on its own** (no other key held). It turns green if it is fine. The line under the keyboard says what to do.
 
-- it was already down when the keyboard was plugged in (stuck)
-- it stays down for more than 3 seconds (sticking)
-- it fires twice from one press (bouncing switch)
-- it fires together with another key (short between switches)
+A key turns **red**, and the screen says **FAIL**, only when a fault repeats:
+
+- it fires twice from one press, again (bouncing switch)
+- it fires together with the same other key, again (short between switches)
 - the keyboard reports a key that does not exist (short)
 
 Put FAIL keyboards aside. The problems are listed under the keyboard picture.
-If a key went red because it was pressed by mistake (for example two keys at once with one finger), click **Test again**.
+**Test again** restarts the test on the same keyboard.
+
+A key that is held down when the keyboard is plugged in, or stays down for seconds, is not red: it stays yellow and the screen asks to release it. A stuck key never turns green, so the keyboard cannot PASS.
 
 If a keyboard is unplugged before every key was pressed, it is logged as **INCOMPLETE**, with the keys that were not tested.
 
@@ -43,6 +46,18 @@ Results go to the `TypeMax test logs` folder next to the program, one CSV file p
 The tester puts the keyboard in **factory test mode** (firmware 2.6.4 and newer, `handlers/factory_test.c` in qmk_firmware) over the keyboard's raw HID channel.
 In this mode the keyboard reports each physical key press and release by its matrix position, and types nothing. So keys like Lock, Close App or Calculator cannot disturb the test PC.
 Test mode lives in RAM only. It ends when the keyboard is unplugged, when the tester closes, or 3 seconds after the tester stops talking to it. A keyboard can never ship stuck in test mode.
+
+### No false reds
+
+The rules are tuned so that a good keyboard cannot turn red from how a worker presses keys. `cargo test` runs, besides the unit tests:
+
+- 20,000 simulated good keyboards with a deliberately sloppy worker (random order, rolling presses, accidental double taps, two keys hit on the same instant, a palm on three keys, long holds, a finger resting at plug-in). Every one must PASS. Soak runs of 200,000 (`FT_UNITS=40000 FT_SEED=n`) found none failing.
+- 5,000 faulty keyboards (bouncing switch, shorted pair, dead key, stuck key, phantom key). None may PASS; bouncing and shorts must be red.
+- The real firmware's event stream from the qmk_firmware simulator, replayed: it must PASS, and with a key left out it must not.
+
+The firmware side (`tests/qwertymax_sim` in qmk_firmware) checks that in test mode every key reports exactly one press and one release even when rolled fast or pressed 4 at a time, that nothing reaches the PC, and that Fn Lock, language and Caps are untouched afterwards.
+
+A switch that bounces only now and then can still pass if it happens to behave during the test (a single press per key cannot see it). That is the same for any key tester.
 
 The key layouts are the same keyboard definitions the TypeMax Power app uses (`config-app/src/keyboards/qwertymax/`). QwertzMax is picked automatically from the USB product id.
 

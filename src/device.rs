@@ -231,7 +231,8 @@ fn leds_report(leds: Option<u16>) -> [u8; REPORT_LEN] {
 }
 
 /// Fake keyboard for trying the app without hardware: plugs in, presses
-/// every key (one of them chattering on every other unit), unplugs, repeats.
+/// every key (one of them bouncing on every other unit, twice: orange, then
+/// red), unplugs, repeats.
 pub fn spawn_demo(tx: Sender<DevEvent>, cmds: Receiver<DevCmd>, notify: Notify) {
     thread::spawn(move || {
         let send = |e: DevEvent| {
@@ -262,6 +263,17 @@ pub fn spawn_demo(tx: Sender<DevEvent>, cmds: Receiver<DevCmd>, notify: Notify) 
                 }
                 thread::sleep(Duration::from_millis(15));
                 t = t.wrapping_add(15);
+            }
+            if unit % 2 == 1 {
+                // The bounce made the key orange; the worker presses it again
+                // on its own and it bounces again: red.
+                thread::sleep(Duration::from_millis(2500));
+                let k = &l.keys[bad];
+                t = t.wrapping_add(2500);
+                send(DevEvent::Key { row: k.row, col: k.col, down: true, t, held: false });
+                send(DevEvent::Key { row: k.row, col: k.col, down: false, t: t + 60, held: false });
+                send(DevEvent::Key { row: k.row, col: k.col, down: true, t: t + 68, held: false });
+                send(DevEvent::Key { row: k.row, col: k.col, down: false, t: t + 90, held: false });
             }
             thread::sleep(Duration::from_millis(4000));
             send(DevEvent::Disconnected);

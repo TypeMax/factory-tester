@@ -198,6 +198,7 @@ fn draw_keyboard(ui: &mut egui::Ui, s: &Session, dim: bool, height: f32) {
         let mut fill = match st {
             KeyState::Untested => GREY,
             KeyState::Down => YELLOW,
+            KeyState::Retry => ORANGE,
             KeyState::Pass => GREEN,
             KeyState::Fail(_) => RED,
         };
@@ -316,6 +317,7 @@ impl eframe::App for App {
                     ui.add_space(8.0);
                     let verdict = s.verdict();
                     let problems = s.problems();
+                    let notices = s.notices(Instant::now());
                     ui.horizontal(|ui| {
                         if verdict == Verdict::Pass && !self.led_fault {
                             let b = egui::Button::new(RichText::new("A light is off").size(26.0).color(Color32::WHITE))
@@ -333,6 +335,9 @@ impl eframe::App for App {
                     });
                     for p in problems {
                         ui.label(RichText::new(p).size(20.0).color(RED));
+                    }
+                    for n in notices {
+                        ui.label(RichText::new(n).size(20.0).color(ORANGE).strong());
                     }
                 }
             }
