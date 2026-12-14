@@ -59,7 +59,7 @@ fn parse(product: &'static str, json: &str) -> Layout {
     let keys: Vec<Key> = def.layouts["LAYOUT"]
         .layout
         .iter()
-        .map(|k| Key { row: k.matrix[0], col: k.matrix[1], x: k.x, y: k.y, w: k.w, h: k.h, label: k.label.clone() })
+        .map(|k| Key { row: k.matrix[0], col: k.matrix[1], x: k.x, y: k.y, w: k.w, h: k.h, label: k.label.replace("\\\\", "\\") })
         .collect();
     let width = keys.iter().map(|k| k.x + k.w).fold(0.0, f32::max);
     let height = keys.iter().map(|k| k.y + k.h).fold(0.0, f32::max);
@@ -93,6 +93,7 @@ mod tests {
             pos.dedup();
             assert_eq!(pos.len(), 163, "{} has duplicate matrix positions", l.product);
             assert!(l.keys.iter().all(|k| k.row < 9 && k.col < 24));
+            assert!(l.keys.iter().all(|k| !k.label.contains("\\\\")), "doubled backslash label");
         }
     }
 }

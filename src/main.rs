@@ -57,6 +57,11 @@ struct App {
     failed: u32,
     log_error: Option<String>,
     demo: bool,
+    /// TM_SNAPSHOT_DIR: save a PNG of the window every 2 s (for checking the
+    /// screens without screen-recording permission). Not for the factory.
+    snapshot_dir: Option<std::path::PathBuf>,
+    last_snapshot: Instant,
+    snapshots: u32,
 }
 
 impl App {
@@ -86,6 +91,9 @@ impl App {
             failed,
             log_error: None,
             demo,
+            snapshot_dir: std::env::var_os("TM_SNAPSHOT_DIR").map(Into::into),
+            last_snapshot: Instant::now(),
+            snapshots: 0,
         }
     }
 
@@ -213,6 +221,19 @@ impl eframe::App for App {
             s.tick(Instant::now());
         }
         ctx.request_repaint_after(Duration::from_millis(100));
+        if let Some(dir) = self.snapshot_dir.clone() {
+            if self.last_snapshot.elapsed() > Duration::from_secs(2) {
+                self.last_snapshot = Instant::now();
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+            }
+            let shots: Vec<_> = ctx.input(|i| {
+                i.raw.events.iter().filter_map(|e| if let egui::Event::Screenshot { image, .. } = e { Some(image.clone()) } else { None }).collect()
+            });
+            for img in shots {
+                self.snapshots += 1;
+                save_snapshot(&dir.join(format!("shot{:03}.ppm", self.snapshots)), &img);
+            }
+        }
 
         egui::TopBottomPanel::top("top").show(ctx, |ui| {
             ui.horizontal(|ui| {
@@ -323,6 +344,15 @@ impl eframe::App for App {
         let _ = self.cmd.send(DevCmd::Shutdown);
         std::thread::sleep(Duration::from_millis(150));
     }
+}
+
+/// Writes a PPM (no image crate needed); `sips` or any viewer converts it.
+fn save_snapshot(path: &std::path::Path, img: &egui::ColorImage) {
+    let mut out = format!("P6\n{} {}\n255\n", img.size[0], img.size[1]).into_bytes();
+    for p in &img.pixels {
+        out.extend_from_slice(&[p.r(), p.g(), p.b()]);
+    }
+    let _ = std::fs::write(path, out);
 }
 
 fn main() -> eframe::Result {
