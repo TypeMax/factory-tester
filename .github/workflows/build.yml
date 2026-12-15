@@ -1,8 +1,10 @@
 # TypeMax factory key tester: Windows build
 #
 # Every run first checks the tester against the keyboard firmware's latest
-# main (TypeMax/qmk_firmware, read with the FIRMWARE_DEPLOY_KEY secret: the
-# private half of a read-only deploy key on qmk_firmware; it never expires): key positions,
+# main (TypeMax/qmk_firmware). Access comes from the private GitHub App
+# 'TypeMax CI firmware reader' (Contents: read, installed on qmk_firmware
+# only; secrets FIRMWARE_APP_ID and FIRMWARE_APP_PRIVATE_KEY): each run gets
+# a 1-hour read token, nothing expires and nothing is tied to a person.: key positions,
 # test protocol and LEDs (check_firmware.py). A mismatch fails the build, so
 # no release can go out that does not fit the firmware. It also runs daily,
 # to notice a firmware change even when the tester has not changed.
@@ -37,12 +39,22 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
 
+      - name: Token to read the firmware repo
+        id: fw-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          app-id: ${{ secrets.FIRMWARE_APP_ID }}
+          private-key: ${{ secrets.FIRMWARE_APP_PRIVATE_KEY }}
+          owner: TypeMax
+          repositories: qmk_firmware
+          permission-contents: read
+
       - name: Checkout firmware (latest main)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
         with:
           repository: TypeMax/qmk_firmware
           ref: main
-          ssh-key: ${{ secrets.FIRMWARE_DEPLOY_KEY }}
+          token: ${{ steps.fw-token.outputs.token }}
           path: fw
           sparse-checkout: keyboards/typemax/qwertymax_k1
 
