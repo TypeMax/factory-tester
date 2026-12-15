@@ -13,10 +13,12 @@ mod device;
 mod layout;
 mod log;
 mod session;
+mod text;
 
 use device::{DevCmd, DevEvent};
 use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, RichText, Stroke, StrokeKind, Vec2};
 use session::{KeyState, Session, Verdict};
+use text::Lang;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 
@@ -39,8 +41,15 @@ enum Phase {
 
 struct Finished {
     result: &'static str,
-    problems: Vec<String>,
+    /// Problems in both languages: [Chinese, English].
+    problems: [Vec<String>; 2],
     session: Session,
+}
+
+impl Finished {
+    fn problems(&self, lang: Lang) -> &[String] {
+        &self.problems[if lang == Lang::Zh { 0 } else { 1 }]
+    }
 }
 
 struct App {
@@ -57,6 +66,8 @@ struct App {
     failed: u32,
     log_error: Option<String>,
     demo: bool,
+    lang: Lang,
+    have_cjk: bool,
     /// TM_SNAPSHOT_DIR: save a PNG of the window every 2 s (for checking the
     /// screens without screen-recording permission). Not for the factory.
     snapshot_dir: Option<std::path::PathBuf>,
@@ -67,6 +78,7 @@ struct App {
 impl App {
     fn new(cc: &eframe::CreationContext, demo: bool) -> Self {
         cc.egui_ctx.set_visuals(egui::Visuals::light());
+        let have_cjk = text::install_cjk_font(&cc.egui_ctx);
         let (tx, rx) = channel();
         let (cmd, cmd_rx) = channel();
         let ctx = cc.egui_ctx.clone();
@@ -91,6 +103,8 @@ impl App {
             failed,
             log_error: None,
             demo,
+            lang: text::initial(have_cjk),
+            have_cjk,
             snapshot_dir: std::env::var_os("TM_SNAPSHOT_DIR").map(Into::into),
             last_snapshot: Instant::now(),
             snapshots: 0,
@@ -136,22 +150,31 @@ impl App {
     /// Keyboard unplugged: log it and keep its picture on screen.
     fn finish(&mut self) {
         let Some(s) = self.session.take() else { return };
-        let (result, mut problems) = match s.verdict() {
-            Verdict::Pass if !self.led_fault => ("PASS", vec![]),
-            Verdict::Pass => ("FAIL", vec![]),
-            Verdict::Fail => ("FAIL", s.problems()),
-            Verdict::InProgress { .. } => {
-                let mut p = s.problems();
-                let untested = s.untested_labels();
-                let shown: Vec<_> = untested.iter().take(12).cloned().collect();
-                let more = if untested.len() > 12 { format!(" and {} more", untested.len() - 12) } else { String::new() };
-                p.push(format!("not tested ({}): {}{}", untested.len(), shown.join(" "), more));
-                ("INCOMPLETE", p)
-            }
+        let verdict = s.verdict();
+        let result = match verdict {
+            Verdict::Pass if !self.led_fault => "PASS",
+            Verdict::Pass | Verdict::Fail => "FAIL",
+            Verdict::InProgress { .. } => "INCOMPLETE",
         };
-        if self.led_fault {
-            problems.push("a light (LED) is off".into());
-        }
+        let list = |lang: Lang| {
+            let mut p = if verdict == Verdict::Pass { vec![] } else { s.problems_in(lang) };
+            if let Verdict::InProgress { .. } = verdict {
+                let untested = s.untested_labels();
+                let shown = untested.iter().take(12).cloned().collect::<Vec<_>>().join(" ");
+                let extra = untested.len().saturating_sub(12);
+                p.push(match (lang, extra) {
+                    (Lang::Zh, 0) => format!("未测试（{}）：{}", untested.len(), shown),
+                    (Lang::Zh, n) => format!("未测试（{}）：{} 以及另外 {n} 个", untested.len(), shown),
+                    (Lang::En, 0) => format!("not tested ({}): {}", untested.len(), shown),
+                    (Lang::En, n) => format!("not tested ({}): {} and {n} more", untested.len(), shown),
+                });
+            }
+            if self.led_fault {
+                p.push(lang.t("有指示灯（LED）不亮", "a light (LED) is off").into());
+            }
+            p
+        };
+        let problems = [list(Lang::Zh), list(Lang::En)];
         if result == "PASS" {
             self.passed += 1;
         } else {
@@ -164,9 +187,10 @@ impl App {
                 serial: &self.serial,
                 result,
                 seconds: s.started.elapsed().as_secs(),
-                problems: &problems,
+                problems: &problems[1],
             };
-            self.log_error = log::write(&entry).err().map(|e| format!("Could not write the log: {e}"));
+            let l = self.lang;
+            self.log_error = log::write(&entry).err().map(|e| format!("{} {e}", l.t("无法写入测试记录：", "Could not write the log:")));
         }
         self.last = Some(Finished { result, problems, session: s });
     }
@@ -236,28 +260,37 @@ impl eframe::App for App {
             }
         }
 
+        let l = self.lang;
         egui::TopBottomPanel::top("top").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.heading(RichText::new("TypeMax factory key test").strong());
+                ui.heading(RichText::new(l.t("TypeMax 键盘按键测试", "TypeMax factory key test")).strong());
                 if self.demo {
-                    ui.label(RichText::new("  DEMO (no real keyboard)").color(ORANGE).strong());
+                    ui.label(RichText::new(l.t("  演示模式（没有真实键盘）", "  DEMO (no real keyboard)")).color(ORANGE).strong());
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(format!("Failed today: {}", self.failed)).size(20.0).color(RED));
-                    ui.label(RichText::new(format!("Passed today: {}", self.passed)).size(20.0).color(GREEN));
+                    if self.have_cjk {
+                        let other = if l == Lang::Zh { "English" } else { "中文" };
+                        if ui.button(RichText::new(other).size(16.0)).clicked() {
+                            self.lang = if l == Lang::Zh { Lang::En } else { Lang::Zh };
+                        }
+                        ui.add_space(16.0);
+                    }
+                    ui.label(RichText::new(format!("{} {}", l.t("今日不合格：", "Failed today:"), self.failed)).size(20.0).color(RED));
+                    ui.label(RichText::new(format!("{} {}", l.t("今日合格：", "Passed today:"), self.passed)).size(20.0).color(GREEN));
                 });
             });
         });
+
         egui::TopBottomPanel::bottom("bottom").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 let who = if self.firmware.is_empty() {
                     String::new()
                 } else {
-                    format!("{}   firmware {}   {}", layout::for_product(self.pid).product, self.firmware, self.serial)
+                    format!("{}   {} {}   {}", layout::for_product(self.pid).product, l.t("固件", "firmware"), self.firmware, self.serial)
                 };
                 ui.label(who);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(format!("Log: {}", log::dir().display()));
+                    ui.label(format!("{} {}", l.t("测试记录：", "Log:"), log::dir().display()));
                     if let Some(e) = &self.log_error {
                         ui.label(RichText::new(e).color(RED).strong());
                     }
@@ -269,18 +302,23 @@ impl eframe::App for App {
             let keyboard_h = (ui.available_height() - 230.0).max(200.0);
             match &self.phase {
                 Phase::UsbError(m) => {
-                    banner(ui, RED, "USB problem", m);
+                    banner(ui, RED, l.t("USB 错误", "USB problem"), m);
                 }
                 Phase::Waiting | Phase::Connecting => {
                     match &self.last {
-                        Some(f) if f.result == "PASS" => banner(ui, GREEN, "PASS", "Plug in the next keyboard"),
-                        Some(f) => banner(ui, RED, f.result, "Set that keyboard aside.  Plug in the next keyboard"),
-                        None => banner(ui, BLUE, "Plug in a keyboard", "Use the USB cable"),
+                        Some(f) if f.result == "PASS" => banner(ui, GREEN, &l.result("PASS"), l.t("请插入下一个键盘", "Plug in the next keyboard")),
+                        Some(f) => banner(
+                            ui,
+                            RED,
+                            &l.result(f.result),
+                            l.t("请把这个键盘放到一边，然后插入下一个键盘", "Set that keyboard aside.  Plug in the next keyboard"),
+                        ),
+                        None => banner(ui, BLUE, l.t("请插入键盘", "Plug in a keyboard"), l.t("使用 USB 数据线连接", "Use the USB cable")),
                     }
                     if let Some(f) = &self.last {
                         ui.add_space(12.0);
                         draw_keyboard(ui, &f.session, true, keyboard_h);
-                        for p in &f.problems {
+                        for p in f.problems(l) {
                             ui.label(RichText::new(p).size(20.0).color(RED));
                         }
                     }
@@ -288,46 +326,63 @@ impl eframe::App for App {
                 Phase::NoTestMode => banner(
                     ui,
                     ORANGE,
-                    "No test mode in this keyboard's firmware",
-                    "Flash firmware 2.6.4 or newer, then plug it in again",
+                    l.t("这个键盘的固件没有测试模式", "No test mode in this keyboard's firmware"),
+                    l.t("请刷写 2.6.4 或更新版本的固件，然后重新插入", "Flash firmware 2.6.4 or newer, then plug it in again"),
                 ),
                 Phase::Wireless(c) => banner(
                     ui,
                     ORANGE,
-                    "Keyboard is in wireless mode",
-                    if *c == 1 { "It is on Bluetooth: switch it to USB (cable) mode" } else { "It is on 2.4 GHz: switch it to USB (cable) mode" },
+                    l.t("键盘处于无线模式", "Keyboard is in wireless mode"),
+                    if *c == 1 {
+                        l.t("现在是蓝牙模式：请切换到 USB（有线）模式", "It is on Bluetooth: switch it to USB (cable) mode")
+                    } else {
+                        l.t("现在是 2.4G 模式：请切换到 USB（有线）模式", "It is on 2.4 GHz: switch it to USB (cable) mode")
+                    },
                 ),
                 Phase::Testing => {
                     let s = self.session.as_ref().expect("testing has a session");
                     match s.verdict() {
-                        Verdict::InProgress { done, total } => {
-                            banner(ui, BLUE, &format!("Press every key   {done} / {total}"), "Each key turns green")
+                        Verdict::InProgress { done, total } => banner(
+                            ui,
+                            BLUE,
+                            &format!("{}   {done} / {total}", l.t("请按下每一个键", "Press every key")),
+                            l.t("每个键按下后会变成绿色", "Each key turns green"),
+                        ),
+                        Verdict::Fail => banner(
+                            ui,
+                            RED,
+                            &l.result("FAIL"),
+                            l.t("请把这个键盘放到一边（继续按键可以看到全部问题）", "Set this keyboard aside (keep pressing to see all problems)"),
+                        ),
+                        Verdict::Pass if self.led_fault => {
+                            banner(ui, RED, &l.result("FAIL"), l.t("有指示灯不亮，请把这个键盘放到一边", "A light is off. Set this keyboard aside"))
                         }
-                        Verdict::Fail => banner(ui, RED, "FAIL", "Set this keyboard aside (keep pressing to see all problems)"),
-                        Verdict::Pass if self.led_fault => banner(ui, RED, "FAIL", "A light is off. Set this keyboard aside"),
                         Verdict::Pass => banner(
                             ui,
                             GREEN,
-                            "PASS",
-                            &format!("Check all {} lights are on, then unplug", device::LED_COUNT),
+                            &l.result("PASS"),
+                            &match l {
+                                Lang::Zh => format!("请确认 {} 个指示灯全部亮着，然后拔出键盘", device::LED_COUNT),
+                                Lang::En => format!("Check all {} lights are on, then unplug", device::LED_COUNT),
+                            },
                         ),
                     }
                     ui.add_space(12.0);
                     draw_keyboard(ui, s, false, keyboard_h);
                     ui.add_space(8.0);
                     let verdict = s.verdict();
-                    let problems = s.problems();
-                    let notices = s.notices(Instant::now());
+                    let problems = s.problems_in(l);
+                    let notices = s.notices_in(Instant::now(), l);
                     ui.horizontal(|ui| {
                         if verdict == Verdict::Pass && !self.led_fault {
-                            let b = egui::Button::new(RichText::new("A light is off").size(26.0).color(Color32::WHITE))
+                            let b = egui::Button::new(RichText::new(l.t("有灯不亮", "A light is off")).size(26.0).color(Color32::WHITE))
                                 .fill(RED)
                                 .min_size(Vec2::new(260.0, 56.0));
                             if ui.add(b).clicked() {
                                 self.led_fault = true;
                             }
                         }
-                        let again = egui::Button::new(RichText::new("Test again").size(18.0)).min_size(Vec2::new(140.0, 40.0));
+                        let again = egui::Button::new(RichText::new(l.t("重新测试", "Test again")).size(18.0)).min_size(Vec2::new(140.0, 40.0));
                         if ui.add(again).clicked() {
                             self.session = Some(Session::new(layout::for_product(self.pid)));
                             self.led_fault = false;
@@ -364,7 +419,7 @@ fn main() -> eframe::Result {
     let demo = std::env::args().any(|a| a == "--demo");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("TypeMax factory key test")
+            .with_title("TypeMax 键盘按键测试  factory key test")
             .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).expect("icon"))
             .with_maximized(true)
             .with_min_inner_size([1000.0, 650.0]),

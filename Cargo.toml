@@ -1,6 +1,6 @@
 [package]
 name = "typemax-factory-tester"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2021"
 description = "Production-line key tester for QwertyMax K1 / QwertzMax K1"
 build = "build.rs"
