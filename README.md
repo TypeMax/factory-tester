@@ -67,13 +67,25 @@ The firmware side (`tests/qwertymax_sim` in qmk_firmware) checks that in test mo
 
 A switch that bounces only now and then can still pass if it happens to behave during the test (a single press per key cannot see it). That is the same for any key tester.
 
-The key layouts are the same keyboard definitions the TypeMax Power app uses (`config-app/src/keyboards/qwertymax/`). QwertzMax is picked automatically from the USB product id.
+The key layouts are in `keyboards/`, from the firmware's `keyboard.json` (TypeMax/qmk_firmware, `keyboards/typemax/qwertymax_k1/`). QwertzMax has the same switch positions with different key legends.
+
+### Kept in step with the firmware
+
+Every CI build first reads the firmware repo's latest `main` and runs `check_firmware.py`, which fails the build unless the tester matches it:
+
+- the key positions of both layouts (and the QwertyMax labels)
+- the factory test protocol (version and message ids)
+- the indicator LEDs the tester lights
+
+It also runs every day, so a firmware change that would affect the tester shows up as a failed run even when nobody touched the tester. Run it locally with `python3 check_firmware.py ../qmk_firmware`.
+
+Normal firmware updates (what keys do, shortcuts, Fn/Lang behaviour) do not affect the tester: test mode reports the physical switch positions before any of that.
 
 ## Building
 
 ```bash
-cargo run -p typemax-factory-tester -- --demo   # fake keyboard, any OS
-cargo test -p typemax-factory-tester
+cargo run -- --demo   # fake keyboard, any OS
+cargo test
 ```
 
-The Windows exe and installer (`installer.iss`, Inno Setup) are built by `.github/workflows/factory-tester.yml`. Bump `version` in `Cargo.toml`, then push a matching `factory-tester-vX.Y.Z` tag to publish a release. The icon is drawn by `assets/make_icon.py`.
+The Windows exe and installer (`installer.iss`, Inno Setup) are built by `.github/workflows/build.yml`. Bump `version` in `Cargo.toml`, then push a matching `vX.Y.Z` tag to publish a release. The icon is drawn by `assets/make_icon.py`.

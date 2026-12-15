@@ -1,0 +1,100 @@
+# TypeMax factory key tester: Windows build
+#
+# Every run first checks the tester against the keyboard firmware's latest
+# main (TypeMax/qmk_firmware, read with the ORG_PAT secret): key positions,
+# test protocol and LEDs (check_firmware.py). A mismatch fails the build, so
+# no release can go out that does not fit the firmware. It also runs daily,
+# to notice a firmware change even when the tester has not changed.
+#
+# Pull requests and manual runs: build + unit tests, exe kept as a run
+# artifact for 14 days.
+# Tag 'v*' (e.g. v1.0.2): also publishes a
+# GitHub release on this repo with an installer (Setup exe, Inno Setup,
+# per-user, no admin) and a zip (exe + README) for the factory.
+#
+# The exe is not Authenticode-signed yet, so Windows SmartScreen shows a
+# "Windows protected your PC" prompt the first time (More info -> Run anyway).
+
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Build factory tester - Windows
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+
+      - name: Checkout firmware (latest main)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+        with:
+          repository: TypeMax/qmk_firmware
+          ref: main
+          token: ${{ secrets.ORG_PAT }}
+          path: fw
+          sparse-checkout: keyboards/typemax/qwertymax_k1
+
+      - name: Check against the firmware
+        run: python check_firmware.py fw
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Unit tests
+        run: cargo test --target x86_64-pc-windows-msvc
+
+      - name: Build
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pkg | Out-Null
+          Copy-Item target\x86_64-pc-windows-msvc\release\typemax-factory-tester.exe pkg\
+          Copy-Item README.md pkg\README.md
+          Compress-Archive -Path pkg\* -DestinationPath typemax-factory-tester-windows.zip -Force
+          Get-Item pkg\typemax-factory-tester.exe | Select-Object Name, Length
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Q "/DAppVersion=$ver" "/DExeDir=$PWD\target\x86_64-pc-windows-msvc\release" installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem pkg-installer | Select-Object Name, Length
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: typemax-factory-tester-windows
+          path: |
+            typemax-factory-tester-windows.zip
+            pkg-installer/*.exe
+          retention-days: 14
+
+      - name: GitHub release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem pkg-installer\*.exe)[0].FullName
+          gh release create "$env:GITHUB_REF_NAME" $setup typemax-factory-tester-windows.zip `
+            --repo "$env:GITHUB_REPOSITORY" `
+            --title "Factory key tester $($env:GITHUB_REF_NAME -replace '^v','')" `
+            --notes "Windows production-line key tester for QwertyMax K1 / QwertzMax K1. Needs keyboard firmware 2.6.4 or newer. Install with TypeMax-Factory-Tester-Setup (no admin needed), or unzip the zip and run typemax-factory-tester.exe. See README.md."

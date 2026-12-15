@@ -1,6 +1,6 @@
 ; Windows installer for the factory key tester (Inno Setup 6).
 ; Built by .github/workflows/factory-tester.yml:
-;   iscc /DAppVersion=1.0.1 /DExeDir=<folder with the exe> factory-tester\installer.iss
+;   iscc /DAppVersion=1.0.1 /DExeDir=<folder with the exe> installer.iss
 ;
 ; Installs for the current Windows user, so no administrator password is
 ; needed: %LOCALAPPDATA%\Programs\TypeMax Factory Tester. Start menu and
@@ -11,7 +11,7 @@
   #define AppVersion "0.0.0"
 #endif
 #ifndef ExeDir
-  #define ExeDir "..\target\x86_64-pc-windows-msvc\release"
+  #define ExeDir "target\x86_64-pc-windows-msvc\release"
 #endif
 
 [Setup]
@@ -25,7 +25,7 @@ DisableProgramGroupPage=yes
 DisableDirPage=yes
 PrivilegesRequired=lowest
 OutputBaseFilename=TypeMax-Factory-Tester-Setup-{#AppVersion}
-OutputDir=..\pkg-installer
+OutputDir=pkg-installer
 SetupIconFile=assets\icon.ico
 UninstallDisplayIcon={app}\typemax-factory-tester.exe
 WizardStyle=modern

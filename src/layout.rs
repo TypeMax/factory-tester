@@ -51,8 +51,8 @@ fn one() -> f32 {
     1.0
 }
 
-const QWERTYMAX_JSON: &str = include_str!("../../config-app/src/keyboards/qwertymax/keyboard.json");
-const QWERTZMAX_JSON: &str = include_str!("../../config-app/src/keyboards/qwertymax/keyboard-qwertz.json");
+const QWERTYMAX_JSON: &str = include_str!("../keyboards/keyboard.json");
+const QWERTZMAX_JSON: &str = include_str!("../keyboards/keyboard-qwertz.json");
 
 fn parse(product: &'static str, json: &str) -> Layout {
     let def: Def = serde_json::from_str(json).expect("embedded keyboard definition is valid");
