@@ -1,7 +1,8 @@
 # TypeMax factory key tester: Windows build
 #
 # Every run first checks the tester against the keyboard firmware's latest
-# main (TypeMax/qmk_firmware, read with the ORG_PAT secret): key positions,
+# main (TypeMax/qmk_firmware, read with the FIRMWARE_DEPLOY_KEY secret: the
+# private half of a read-only deploy key on qmk_firmware; it never expires): key positions,
 # test protocol and LEDs (check_firmware.py). A mismatch fails the build, so
 # no release can go out that does not fit the firmware. It also runs daily,
 # to notice a firmware change even when the tester has not changed.
@@ -41,7 +42,7 @@ jobs:
         with:
           repository: TypeMax/qmk_firmware
           ref: main
-          token: ${{ secrets.ORG_PAT }}
+          ssh-key: ${{ secrets.FIRMWARE_DEPLOY_KEY }}
           path: fw
           sparse-checkout: keyboards/typemax/qwertymax_k1
 

@@ -71,7 +71,7 @@ The key layouts are in `keyboards/`, from the firmware's `keyboard.json` (TypeMa
 
 ### Kept in step with the firmware
 
-Every CI build first reads the firmware repo's latest `main` and runs `check_firmware.py`, which fails the build unless the tester matches it:
+Every CI build first reads the firmware repo's latest `main` (with a read-only deploy key: public half under qmk_firmware Settings > Deploy keys, private half in this repo's `FIRMWARE_DEPLOY_KEY` secret) and runs `check_firmware.py`, which fails the build unless the tester matches it:
 
 - the key positions of both layouts (and the QwertyMax labels)
 - the factory test protocol (version and message ids)
