@@ -4,7 +4,7 @@ Production-line test for every QwertyMax K1 and QwertzMax K1 keyboard.
 
 ## On the line
 
-1. Start `typemax-factory-tester.exe` once at the start of the shift. It opens full screen.
+1. Start **TypeMax Factory Tester** once at the start of the shift (desktop or Start menu icon). It opens full screen.
 2. Plug a keyboard in with the USB cable. The keyboard picture appears and all lights on the keyboard turn on.
 3. Press every key once. Each key turns **green**. Yellow means it is held down right now.
 4. When every key is green the screen says **PASS**. Check that all 7 lights on the keyboard are on. If one is off, click **A light is off**.
@@ -26,6 +26,14 @@ A key that is held down when the keyboard is plugged in, or stays down for secon
 
 If a keyboard is unplugged before every key was pressed, it is logged as **INCOMPLETE**, with the keys that were not tested.
 
+## Installing
+
+Run `TypeMax-Factory-Tester-Setup-x.y.z.exe` on each line PC. It installs for the signed-in Windows user (no administrator password), adds Start menu and desktop icons, and can start the tester with Windows. Uninstall from Settings > Apps. Running the setup of a newer version updates it.
+
+Or, without installing: unzip `typemax-factory-tester-windows.zip` into a folder (Extract All) and double-click `typemax-factory-tester.exe`.
+
+The first time, Windows SmartScreen says "Windows protected your PC" because the program is not signed yet: click **More info**, then **Run anyway**.
+
 ## Messages
 
 | Screen says | What to do |
@@ -35,7 +43,7 @@ If a keyboard is unplugged before every key was pressed, it is logged as **INCOM
 
 ## Log
 
-Results go to the `TypeMax test logs` folder next to the program, one CSV file per day:
+Results go to `Documents\TypeMax test logs`, one CSV file per day (the path is shown at the bottom of the screen):
 
 `time, product, firmware, serial, result, seconds, problems`
 
@@ -68,4 +76,4 @@ cargo run -p typemax-factory-tester -- --demo   # fake keyboard, any OS
 cargo test -p typemax-factory-tester
 ```
 
-The Windows exe is built by `.github/workflows/factory-tester.yml`. Push a `factory-tester-vX.Y.Z` tag to publish a release zip.
+The Windows exe and installer (`installer.iss`, Inno Setup) are built by `.github/workflows/factory-tester.yml`. Bump `version` in `Cargo.toml`, then push a matching `factory-tester-vX.Y.Z` tag to publish a release. The icon is drawn by `assets/make_icon.py`.

@@ -1,5 +1,6 @@
-//! One CSV file per day next to the program ("TypeMax test logs" folder),
-//! one line per keyboard, written when the keyboard is unplugged.
+//! One CSV file per day in Documents\TypeMax test logs, one line per
+//! keyboard, written when the keyboard is unplugged. Documents (not next to
+//! the program) so it works when installed, and is easy to find.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -15,9 +16,8 @@ pub struct Entry<'a> {
 }
 
 pub fn dir() -> PathBuf {
-    let base = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+    let base = dirs::document_dir()
+        .or_else(|| std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())))
         .unwrap_or_else(|| PathBuf::from("."));
     base.join("TypeMax test logs")
 }

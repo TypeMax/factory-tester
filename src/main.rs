@@ -365,6 +365,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("TypeMax factory key test")
+            .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).expect("icon"))
             .with_maximized(true)
             .with_min_inner_size([1000.0, 650.0]),
         ..Default::default()
