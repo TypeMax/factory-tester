@@ -4,6 +4,8 @@ Production-line test for every QwertyMax K1 and QwertzMax K1 keyboard.
 
 ## On the line
 
+The screen is in **Simplified Chinese** (key labels stay as printed on the keycaps). The **English** button at the top right switches to English, and **中文** switches back. Start with `--lang en` for English. The log file stays in English.
+
 1. Start **TypeMax Factory Tester** once at the start of the shift (desktop or Start menu icon). It opens full screen.
 2. Plug a keyboard in with the USB cable. The keyboard picture appears and all lights on the keyboard turn on.
 3. Press every key once. Each key turns **green**. Yellow means it is held down right now.

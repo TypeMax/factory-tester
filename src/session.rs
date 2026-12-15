@@ -34,6 +34,7 @@
 //! * a key held a long time: hint only, same reasoning.
 //! * a key that never reports: stays grey, so no PASS (INCOMPLETE in the log).
 
+use crate::text::Lang;
 use crate::layout::Layout;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -49,10 +50,10 @@ pub enum Problem {
 }
 
 impl Problem {
-    pub fn text(self) -> &'static str {
+    pub fn text(self, lang: Lang) -> &'static str {
         match self {
-            Problem::DoublePress => "fired twice from one press (bouncing switch)",
-            Problem::PressedTogether => "fires together with another key (short)",
+            Problem::DoublePress => lang.t("按一次触发了两次（按键开关抖动）", "fired twice from one press (bouncing switch)"),
+            Problem::PressedTogether => lang.t("和另一个键同时触发（短路）", "fires together with another key (short)"),
         }
     }
 }
@@ -260,20 +261,37 @@ impl Session {
     pub fn tick(&mut self, _now: Instant) {}
 
     /// Hints for the worker (not failures).
+    #[allow(dead_code)] // English; the tests and the log use it
     pub fn notices(&self, now: Instant) -> Vec<String> {
+        self.notices_in(now, Lang::En)
+    }
+
+    pub fn notices_in(&self, now: Instant, lang: Lang) -> Vec<String> {
         let mut out = Vec::new();
         for (i, k) in self.layout.keys.iter().enumerate() {
             if self.is_failed(i) {
                 continue;
             }
             if self.start_held[i] {
-                out.push(format!("{} was down when the test started: release it, then press it again", k.label));
+                out.push(match lang {
+                    Lang::Zh => format!("{} 在测试开始时已被按下：请松开，然后再按一次", k.label),
+                    Lang::En => format!("{} was down when the test started: release it, then press it again", k.label),
+                });
             } else if matches!(self.down[i], Some((_, since)) if now.duration_since(since) > HOLD_HINT) {
-                out.push(format!("{} is held down: release it", k.label));
+                out.push(match lang {
+                    Lang::Zh => format!("{} 一直被按着：请松开", k.label),
+                    Lang::En => format!("{} is held down: release it", k.label),
+                });
             } else if self.state[i] == KeyState::Retry && self.down[i].is_none() {
                 match self.clean_needed[i] {
-                    n if n > 1 => out.push(format!("{}: press it {n} more times, on its own", k.label)),
-                    _ => out.push(format!("{}: press it again on its own", k.label)),
+                    n if n > 1 => out.push(match lang {
+                        Lang::Zh => format!("{}：请单独再按 {n} 次", k.label),
+                        Lang::En => format!("{}: press it {n} more times, on its own", k.label),
+                    }),
+                    _ => out.push(match lang {
+                        Lang::Zh => format!("{}：请单独再按一次", k.label),
+                        Lang::En => format!("{}: press it again on its own", k.label),
+                    }),
                 }
             }
         }
@@ -294,18 +312,26 @@ impl Session {
     }
 
     /// One line per problem, for the screen and the log.
+    #[allow(dead_code)] // English; the tests and the log use it
     pub fn problems(&self) -> Vec<String> {
+        self.problems_in(Lang::En)
+    }
+
+    pub fn problems_in(&self, lang: Lang) -> Vec<String> {
         let mut out: Vec<String> = self
             .state
             .iter()
             .enumerate()
             .filter_map(|(i, s)| match s {
-                KeyState::Fail(p) => Some(format!("{}: {}", self.layout.keys[i].label, p.text())),
+                KeyState::Fail(p) => Some(format!("{}{} {}", self.layout.keys[i].label, lang.t("：", ":"), p.text(lang))),
                 _ => None,
             })
             .collect();
         for (r, c) in &self.unexpected {
-            out.push(format!("unknown key at matrix {r},{c} (short?)"));
+            out.push(match lang {
+                Lang::Zh => format!("矩阵 {r},{c} 出现了不存在的键（短路？）"),
+                Lang::En => format!("unknown key at matrix {r},{c} (short?)"),
+            });
         }
         out
     }

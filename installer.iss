@@ -1,4 +1,4 @@
-; Windows installer for the factory key tester (Inno Setup 6).
+﻿; Windows installer for the factory key tester (Inno Setup 6).
 ; Built by .github/workflows/factory-tester.yml:
 ;   iscc /DAppVersion=1.0.1 /DExeDir=<folder with the exe> installer.iss
 ;
@@ -15,6 +15,7 @@
 #endif
 
 [Setup]
+; Task texts are in Chinese and English (the file is saved as UTF-8 with a BOM so Inno Setup reads it as UTF-8).
 AppId={{6F1C2A57-8E3B-4C1D-9A7E-2B5D3F4E8C10}
 AppName=TypeMax Factory Tester
 AppVersion={#AppVersion}
@@ -35,8 +36,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
 [Tasks]
-Name: "desktopicon"; Description: "Desktop shortcut"; GroupDescription: "Shortcuts:"
-Name: "startup"; Description: "Start the tester when Windows starts"; GroupDescription: "Shortcuts:"
+Name: "desktopicon"; Description: "桌面快捷方式 Desktop shortcut"; GroupDescription: "快捷方式 Shortcuts:"
+Name: "startup"; Description: "开机自动启动 Start the tester when Windows starts"; GroupDescription: "快捷方式 Shortcuts:"
 
 [Files]
 Source: "{#ExeDir}\typemax-factory-tester.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -48,4 +49,4 @@ Name: "{autodesktop}\TypeMax Factory Tester"; Filename: "{app}\typemax-factory-t
 Name: "{userstartup}\TypeMax Factory Tester"; Filename: "{app}\typemax-factory-tester.exe"; Tasks: startup
 
 [Run]
-Filename: "{app}\typemax-factory-tester.exe"; Description: "Start the tester now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\typemax-factory-tester.exe"; Description: "立即启动 Start the tester now"; Flags: nowait postinstall skipifsilent
